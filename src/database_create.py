@@ -1,7 +1,7 @@
 
 import psycopg2
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
-from utils.config import get_db_config
+from src.config import get_db_config
 
 
 def create_database() -> None:
