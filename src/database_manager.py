@@ -1,4 +1,3 @@
-
 import psycopg2
 from typing import Any
 from src.config import get_db_config

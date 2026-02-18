@@ -1,11 +1,14 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+load_dotenv(BASE_DIR / ".env")
 
 
-def get_db_config() -> dict:
-    """Возвращает конфигурацию подключения к БД."""
+def get_db_config() -> dict[str, str]:
+    """Возвращает параметры подключения к БД."""
     return {
         "dbname": os.getenv("DB_NAME"),
         "user": os.getenv("DB_USER"),

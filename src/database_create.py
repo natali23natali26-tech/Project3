@@ -1,4 +1,3 @@
-
 import psycopg2
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 from src.config import get_db_config

@@ -1,4 +1,3 @@
-
 import psycopg2
 from src.api import HHApi
 from src.config import get_db_config
