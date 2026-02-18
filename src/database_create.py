@@ -1,11 +1,14 @@
+
 import psycopg2
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
-from src.config import get_db_config
+from utils.config import get_db_config
 
 
-def create_database(db_name: str) -> None:
-    """Создаёт базу данных."""
+def create_database() -> None:
+    """Создаёт БД, если её не существует."""
     config = get_db_config()
+    db_name = config["dbname"]
+
     conn = psycopg2.connect(
         dbname="postgres",
         user=config["user"],
@@ -16,7 +19,11 @@ def create_database(db_name: str) -> None:
     conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
     cursor = conn.cursor()
 
-    cursor.execute(f"CREATE DATABASE {db_name};")
+    cursor.execute(f"SELECT 1 FROM pg_database WHERE datname = '{db_name}'")
+    exists = cursor.fetchone()
+
+    if not exists:
+        cursor.execute(f"CREATE DATABASE {db_name}")
 
     cursor.close()
     conn.close()
@@ -31,7 +38,7 @@ def create_tables() -> None:
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS employers (
             employer_id SERIAL PRIMARY KEY,
-            hh_id INT UNIQUE NOT NULL,
+            hh_id INTEGER UNIQUE NOT NULL,
             name VARCHAR(255) NOT NULL
         );
     """)
@@ -39,10 +46,10 @@ def create_tables() -> None:
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS vacancies (
             vacancy_id SERIAL PRIMARY KEY,
-            employer_id INT REFERENCES employers(employer_id),
+            employer_id INTEGER REFERENCES employers(employer_id) ON DELETE CASCADE,
             name VARCHAR(255) NOT NULL,
-            salary_from INT,
-            salary_to INT,
+            salary_from INTEGER,
+            salary_to INTEGER,
             url TEXT
         );
     """)
@@ -50,3 +57,4 @@ def create_tables() -> None:
     conn.commit()
     cursor.close()
     conn.close()
+
