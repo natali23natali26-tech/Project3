@@ -1,67 +1,128 @@
+
+"""
+Модуль управления базой данных.
+"""
+
+from typing import List, Tuple, cast
 import psycopg2
-from typing import Any
-from src.config import get_db_config
+from config import DB_CONFIG
 
 
 class DBManager:
-    """Класс для работы с БД PostgreSQL."""
-
+    """
+    Класс для выполнения SQL-запросов к базе данных.
+    """
     def __init__(self) -> None:
-        self.config = get_db_config()
-
-    def _execute(self, query: str, params: tuple | None = None) -> list[Any]:
-        """Выполняет SQL-запрос."""
-        with psycopg2.connect(**self.config) as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(query, params)
-                return cursor.fetchall()
-
-    def get_companies_and_vacancies_count(self) -> list[tuple]:
-        """Получает список компаний и количество вакансий."""
-        query = """
-            SELECT e.name, COUNT(v.vacancy_id)
-            FROM employers e
-            LEFT JOIN vacancies v ON e.employer_id = v.employer_id
-            GROUP BY e.name;
         """
-        return self._execute(query)
-
-    def get_all_vacancies(self) -> list[tuple]:
-        """Получает список всех вакансий."""
-        query = """
-            SELECT e.name, v.name, v.salary_from, v.salary_to, v.url
-            FROM vacancies v
-            JOIN employers e ON v.employer_id = e.employer_id;
+        Инициализация соединения с БД.
         """
-        return self._execute(query)
+        self.conn = psycopg2.connect(**DB_CONFIG)
 
-    def get_avg_salary(self) -> float:
-        """Получает среднюю зарплату."""
-        query = """
-            SELECT AVG((salary_from + salary_to)/2)
-            FROM vacancies
-            WHERE salary_from IS NOT NULL AND salary_to IS NOT NULL;
+    def get_companies_and_vacancies_count(self) -> List[Tuple[str, int]]:
         """
-        return self._execute(query)[0][0]
+        Возвращает список компаний и количество их вакансий.
 
-    def get_vacancies_with_higher_salary(self) -> list[tuple]:
-        """Получает вакансии с зарплатой выше средней."""
-        query = """
-            SELECT name, salary_from, salary_to
-            FROM vacancies
-            WHERE (salary_from + salary_to)/2 > (
-                SELECT AVG((salary_from + salary_to)/2)
-                FROM vacancies
-                WHERE salary_from IS NOT NULL AND salary_to IS NOT NULL
-            );
+        :return: Список кортежей (название компании, количество вакансий)
         """
-        return self._execute(query)
+        with self.conn.cursor() as cur:
+            cur.execute("""
+                SELECT e.name, COUNT(v.id)
+                FROM employers e
+                LEFT JOIN vacancies v ON e.id = v.employer_id
+                GROUP BY e.name;
+            """)
+            result = cur.fetchall()
 
-    def get_vacancies_with_keyword(self, keyword: str) -> list[tuple]:
-        """Получает вакансии по ключевому слову."""
-        query = """
-            SELECT name, salary_from, salary_to
-            FROM vacancies
-            WHERE name ILIKE %s;
+        return cast(List[Tuple[str, int]], result)
+
+    def get_all_vacancies(self) -> List[Tuple[
+        str,
+        str,
+        int | None,
+        int | None,
+        str
+    ]]:
         """
-        return self._execute(query, (f"%{keyword}%",))
+        Возвращает список всех вакансий.
+
+        :return: Список кортежей
+        (компания, вакансия, salary_from, salary_to, ссылка)
+        """
+        with self.conn.cursor() as cur:
+            cur.execute("""
+                SELECT e.name, v.title, v.salary_from, v.salary_to, v.url
+                FROM vacancies v
+                JOIN employers e ON v.employer_id = e.id;
+            """)
+            result = cur.fetchall()
+
+        return cast(
+            List[Tuple[str, str, int | None, int | None, str]],
+            result
+        )
+
+    def get_avg_salary(self) -> int:
+        """
+        Возвращает среднюю зарплату по вакансиям,
+        округлённую до целого числа.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute("""
+                SELECT AVG((salary_from + salary_to) / 2)
+                FROM vacancies;
+            """)
+            result = cur.fetchone()
+        if result and result[0] is not None:
+            return round(float(result[0]))
+
+        return 0
+
+    def get_vacancies_with_higher_salary(
+        self
+    ) -> List[Tuple[str, str, int | None, int | None, str]]:
+        """
+        Возвращает вакансии с зарплатой выше средней.
+        """
+        avg_salary = self.get_avg_salary()
+
+        with self.conn.cursor() as cur:
+            cur.execute("""
+                SELECT e.name, v.title, v.salary_from, v.salary_to, v.url
+                FROM vacancies v
+                JOIN employers e ON v.employer_id = e.id
+                WHERE (salary_from + salary_to) / 2 > %s;
+            """, (avg_salary,))
+            result = cur.fetchall()
+
+        return cast(
+            List[Tuple[str, str, int | None, int | None, str]],
+            result
+        )
+
+    def get_vacancies_with_keyword(
+        self, keyword: str
+    ) -> List[Tuple[str, str, int | None, int | None, str]]:
+        """
+        Возвращает вакансии по ключевому слову в названии.
+
+        :param keyword: Ключевое слово
+        """
+        with self.conn.cursor() as cur:
+            cur.execute("""
+                SELECT e.name, v.title, v.salary_from, v.salary_to, v.url
+                FROM vacancies v
+                JOIN employers e ON v.employer_id = e.id
+                WHERE LOWER(v.title) LIKE LOWER(%s);
+            """, (f"%{keyword}%",))
+            result = cur.fetchall()
+
+        return cast(
+            List[Tuple[str, str, int | None, int | None, str]],
+            result
+        )
+
+    def close(self) -> None:
+        """
+        Закрывает соединение с базой данных.
+        """
+        self.conn.close()

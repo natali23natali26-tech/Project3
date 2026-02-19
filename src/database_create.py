@@ -1,59 +1,64 @@
+
+"""
+Модуль создания базы данных и таблиц.
+"""
+
 import psycopg2
-from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
-from src.config import get_db_config
+from config import DB_CONFIG
 
 
 def create_database() -> None:
-    """Создаёт БД, если её не существует."""
-    config = get_db_config()
-    db_name = config["dbname"]
-
+    """Создаёт базу данных, если она не существует."""
     conn = psycopg2.connect(
-        dbname="postgres",
-        user=config["user"],
-        password=config["password"],
-        host=config["host"],
-        port=config["port"],
+        host=DB_CONFIG["host"],
+        port=DB_CONFIG["port"],
+        user=DB_CONFIG["user"],
+        password=DB_CONFIG["password"],
     )
-    conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
-    cursor = conn.cursor()
+    conn.autocommit = True
+    cur = conn.cursor()
 
-    cursor.execute(f"SELECT 1 FROM pg_database WHERE datname = '{db_name}'")
-    exists = cursor.fetchone()
+    cur.execute(
+        "SELECT 1 FROM pg_database WHERE datname = %s;",
+        (DB_CONFIG["database"],),
+    )
+    exists = cur.fetchone()
 
     if not exists:
-        cursor.execute(f"CREATE DATABASE {db_name}")
+        cur.execute(
+            f"CREATE DATABASE {DB_CONFIG['database']} WITH ENCODING 'UTF8';"
+        )
 
-    cursor.close()
     conn.close()
 
 
 def create_tables() -> None:
     """Создаёт таблицы employers и vacancies."""
-    config = get_db_config()
-    conn = psycopg2.connect(**config)
-    cursor = conn.cursor()
+    conn = psycopg2.connect(**DB_CONFIG)
+    cur = conn.cursor()
 
-    cursor.execute("""
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS employers (
-            employer_id SERIAL PRIMARY KEY,
+            id SERIAL PRIMARY KEY,
             hh_id INTEGER UNIQUE NOT NULL,
-            name VARCHAR(255) NOT NULL
+            name VARCHAR(255) NOT NULL,
+            url VARCHAR(255)
         );
     """)
 
-    cursor.execute("""
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS vacancies (
-            vacancy_id SERIAL PRIMARY KEY,
-            employer_id INTEGER REFERENCES employers(employer_id) ON DELETE CASCADE,
-            name VARCHAR(255) NOT NULL,
+            id SERIAL PRIMARY KEY,
+            employer_id INTEGER NOT NULL,
+            title VARCHAR(255) NOT NULL,
             salary_from INTEGER,
             salary_to INTEGER,
-            url TEXT
+            url VARCHAR(255),
+            FOREIGN KEY (employer_id)
+                REFERENCES employers(id)
+                ON DELETE CASCADE
         );
     """)
 
     conn.commit()
-    cursor.close()
     conn.close()
-
